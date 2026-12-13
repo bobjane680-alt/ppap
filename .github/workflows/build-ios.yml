@@ -1,0 +1,59 @@
+name: Build LanAdmin iOS 15 TrollStore IPA
+
+on:
+  push:
+    paths:
+      - 'LanAdmin.iOS/**'
+      - '.github/workflows/build-ios.yml'
+  workflow_dispatch:
+
+jobs:
+  build-trollstore-ipa:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project (iOS 15.0+)
+        working-directory: LanAdmin.iOS
+        run: xcodegen generate
+
+      - name: Build Release ARM64 .app
+        working-directory: LanAdmin.iOS
+        run: |
+          xcodebuild \
+            -project LanAdmin.xcodeproj \
+            -scheme LanAdmin \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Ad-Hoc Sign & Package TrollStore .tipa / .ipa
+        working-directory: LanAdmin.iOS
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/LanAdmin.app"
+          # Ad-hoc pseudo-sign for clean TrollStore CoreTrust installation on iOS 15
+          codesign --force --deep --sign - "$APP_PATH"
+          rm -rf Payload LanAdmin-iOS15-TrollStore.ipa LanAdmin-iOS15-TrollStore.tipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry LanAdmin-iOS15-TrollStore.ipa Payload
+          cp LanAdmin-iOS15-TrollStore.ipa LanAdmin-iOS15-TrollStore.tipa
+          ls -lh LanAdmin-iOS15-TrollStore.ipa LanAdmin-iOS15-TrollStore.tipa
+
+      - name: Upload TrollStore IPA & TIPA Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: LanAdmin-iOS15-TrollStore
+          path: |
+            LanAdmin.iOS/LanAdmin-iOS15-TrollStore.ipa
+            LanAdmin.iOS/LanAdmin-iOS15-TrollStore.tipa
+          retention-days: 30
